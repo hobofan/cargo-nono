@@ -22,6 +22,7 @@ pub enum SourceOffense {
 #[derive(Debug)]
 pub struct UseStdStmt {
     src_path: PathBuf,
+    #[cfg(feature = "proc_macro_spans")]
     item_tree: syn::UseTree,
 }
 
@@ -47,8 +48,8 @@ impl UseStdStmt {
         raw_part
     }
 
-    #[cfg(feature = "proc_macro_spans")]
     /// `std::path::PathBuf` -> `["std", "path", "PathBuf"]`
+    #[cfg(feature = "proc_macro_spans")]
     fn path_parts(&self) -> Vec<String> {
         let raw_part = self.statement_str();
         raw_part.split("::").map(|n| n.to_owned()).collect()
@@ -155,7 +156,9 @@ pub fn get_crate_support_from_source(main_src_path: &PathBuf) -> CrateSupport {
 
     for other_source_file in other_source_files {
         let file_support = check_source(&other_source_file.unwrap(), false);
-        if let CrateSupport::SourceOffenses(mut off) = file_support { offenses.append(&mut off) }
+        if let CrateSupport::SourceOffenses(mut off) = file_support {
+            offenses.append(&mut off)
+        }
     }
 
     match offenses.is_empty() {
