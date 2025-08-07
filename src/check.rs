@@ -1,4 +1,3 @@
-use proc_macro2;
 use proc_macro2::TokenTree;
 
 use crate::check_source::*;
@@ -58,7 +57,7 @@ impl ConditionalAttribute {
                 }
             }
         }
-        return None;
+        None
     }
 
     pub fn required_feature(&self) -> Option<proc_macro2::Literal> {
@@ -90,7 +89,7 @@ impl ConditionalAttribute {
                 }
             }
         }
-        return None;
+        None
     }
 }
 
@@ -115,6 +114,6 @@ impl CheckResult {
     }
 
     pub fn find_active_feature_by_name(&self, feature: &str) -> Option<&Feature> {
-        self.active_features.iter().find(|n| &n.name == feature)
+        self.active_features.iter().find(|n| n.name == feature)
     }
 }

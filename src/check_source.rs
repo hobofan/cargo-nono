@@ -155,10 +155,7 @@ pub fn get_crate_support_from_source(main_src_path: &PathBuf) -> CrateSupport {
 
     for other_source_file in other_source_files {
         let file_support = check_source(&other_source_file.unwrap(), false);
-        match file_support {
-            CrateSupport::SourceOffenses(mut off) => offenses.append(&mut off),
-            _ => {}
-        }
+        if let CrateSupport::SourceOffenses(mut off) = file_support { offenses.append(&mut off) }
     }
 
     match offenses.is_empty() {
@@ -168,7 +165,7 @@ pub fn get_crate_support_from_source(main_src_path: &PathBuf) -> CrateSupport {
 }
 
 fn check_source(source_path: &PathBuf, is_main_file: bool) -> CrateSupport {
-    let mut file = File::open(&source_path).expect("Unable to open file");
+    let mut file = File::open(source_path).expect("Unable to open file");
 
     let mut src = String::new();
     file.read_to_string(&mut src).expect("Unable to read file");
@@ -177,7 +174,7 @@ fn check_source(source_path: &PathBuf, is_main_file: bool) -> CrateSupport {
         .unwrap_or_else(|e| panic!("Unable to parse file: {e:?}, {}", source_path.display()));
 
     for attr in &syntax.attrs {
-        if let Some(conditional_attr) = ConditionalAttribute::from_attribute(&attr) {
+        if let Some(conditional_attr) = ConditionalAttribute::from_attribute(attr) {
             let no_std_ident: syn::Ident = syn::parse_quote!(no_std);
             if conditional_attr.attribute == no_std_ident {
                 if let Some(required_feature) = conditional_attr.required_feature() {
@@ -247,7 +244,7 @@ fn check_source(source_path: &PathBuf, is_main_file: bool) -> CrateSupport {
 #[allow(dead_code)]
 fn find_use_std_statement_replacement(path_parts: &[String]) -> Option<Vec<String>> {
     let rustup_output = std::process::Command::new("rustup")
-        .args(&vec!["which", "rustdoc"])
+        .args(vec!["which", "rustdoc"])
         .output()
         .expect("failed to execute rustup");
     let rustdoc_dir = String::from_utf8(rustup_output.stdout).unwrap();
@@ -266,15 +263,12 @@ fn find_use_std_statement_replacement(path_parts: &[String]) -> Option<Vec<Strin
         path_parts.last().unwrap()
     );
     let mut glob_files = glob::glob(&glob_pattern).unwrap();
-    match glob_files.next().is_some() {
-        true => {
-            let replacement_path = vec!["core".to_owned()]
-                .into_iter()
-                .chain(path_parts.into_iter().skip(1).map(|n| n.clone()))
-                .collect();
-            return Some(replacement_path);
-        }
-        false => {}
+    if glob_files.next().is_some() {
+        let replacement_path = vec!["core".to_owned()]
+            .into_iter()
+            .chain(path_parts.iter().skip(1).cloned())
+            .collect();
+        return Some(replacement_path);
     };
 
     // check for module index files, so that module use statments like `use std::ops`
@@ -289,9 +283,9 @@ fn find_use_std_statement_replacement(path_parts: &[String]) -> Option<Vec<Strin
         true => {
             let replacement_path = vec!["core".to_owned()]
                 .into_iter()
-                .chain(path_parts.into_iter().skip(1).map(|n| n.clone()))
+                .chain(path_parts.iter().skip(1).cloned())
                 .collect();
-            return Some(replacement_path);
+            Some(replacement_path)
         }
         false => None,
     }

@@ -9,7 +9,7 @@ pub fn metadata_run(additional_args: Option<String>) -> Result<Metadata, ()> {
     let cargo = env::var("CARGO").unwrap_or_else(|_| String::from("cargo"));
     let mut cmd = Command::new(cargo);
     cmd.arg("metadata");
-    cmd.args(&["--format-version", "1"]);
+    cmd.args(["--format-version", "1"]);
     if let Some(additional_args) = additional_args {
         cmd.arg(&additional_args);
     }
@@ -50,9 +50,9 @@ pub fn main_ws_member_from_args<'a>(
     metadata: &'a Metadata,
     package_arg: Option<&str>,
 ) -> &'a PackageId {
-    let target_workspace_member;
-    if metadata.workspace_members.len() == 1 {
-        target_workspace_member = metadata.workspace_members.get(0).unwrap();
+    
+    let target_workspace_member = if metadata.workspace_members.len() == 1 {
+        metadata.workspace_members.first().unwrap()
     } else {
         let workspace_members = &metadata.workspace_members[..];
         let workspace_packages: Vec<_> = metadata
@@ -65,15 +65,14 @@ pub fn main_ws_member_from_args<'a>(
             .map(|n| n.name.clone())
             .collect();
 
-        target_workspace_member = match package_arg {
+        match package_arg {
             Some(package_name) => {
                 let member = workspace_packages
                     .iter()
                     .find(|p| p.name.as_str() == package_name);
                 if member.is_none() {
                     println!(
-                        "⚠️  Unknown package \"{}\". Please provide one of {:?} via --package flag.",
-                        package_name, package_names
+                        "⚠️  Unknown package \"{package_name}\". Please provide one of {package_names:?} via --package flag."
                     );
                     std::process::exit(1);
                 }
@@ -92,15 +91,14 @@ pub fn main_ws_member_from_args<'a>(
                     });
                     if member.is_none() {
                         println!(
-                            "⚠️  Multiple packages present in workspace. Please provide one of {:?} via --package flag.",
-                            package_names
+                            "⚠️  Multiple packages present in workspace. Please provide one of {package_names:?} via --package flag."
                         );
                         std::process::exit(1);
                     }
                 &member.unwrap().id
             }
-        };
-    }
+        }
+    };
     target_workspace_member
 }
 
@@ -121,8 +119,7 @@ pub fn dependencies_to_packages(
     let dependency_packages: Vec<Package> = metadata
         .packages
         .iter()
-        .filter(|n| resolve_node.dependencies.contains(&n.id))
-        .map(|n| n.clone())
+        .filter(|n| resolve_node.dependencies.contains(&n.id)).cloned()
         .collect();
 
     // limit packages to only the activated dependencies
@@ -134,7 +131,7 @@ pub fn dependencies_to_packages(
                     return true;
                 }
             }
-            return false;
+            false
         })
         .collect()
 }
