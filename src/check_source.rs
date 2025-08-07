@@ -173,7 +173,8 @@ fn check_source(source_path: &PathBuf, is_main_file: bool) -> CrateSupport {
     let mut src = String::new();
     file.read_to_string(&mut src).expect("Unable to read file");
 
-    let syntax = syn::parse_file(&src).expect("Unable to parse file");
+    let syntax = syn::parse_file(&src)
+        .unwrap_or_else(|e| panic!("Unable to parse file: {e:?}, {}", source_path.display()));
 
     for attr in &syntax.attrs {
         if let Some(conditional_attr) = ConditionalAttribute::from_attribute(&attr) {
@@ -222,7 +223,8 @@ fn check_source(source_path: &PathBuf, is_main_file: bool) -> CrateSupport {
         let always_no_std: syn::Attribute = syn::parse_quote!(#![no_std]);
         let contains_always_no_std = syntax.attrs.contains(&always_no_std);
         if !contains_always_no_std {
-            let not_test_no_std: syn::Attribute = syn::parse_quote!(#![cfg_attr(not(test), no_std)]);
+            let not_test_no_std: syn::Attribute =
+                syn::parse_quote!(#![cfg_attr(not(test), no_std)]);
             let contains_not_test_no_std = syntax.attrs.contains(&not_test_no_std);
             if !contains_not_test_no_std {
                 offenses.push(SourceOffense::MissingNoStdAttribute);
