@@ -69,7 +69,7 @@ pub fn main_ws_member_from_args<'a>(
             Some(package_name) => {
                 let member = workspace_packages
                     .iter()
-                    .find(|p| p.name == package_name);
+                    .find(|p| p.name.as_str() == package_name);
                 if member.is_none() {
                     println!(
                         "⚠️  Unknown package \"{}\". Please provide one of {:?} via --package flag.",
@@ -130,7 +130,7 @@ pub fn dependencies_to_packages(
         .into_iter()
         .filter(|package| {
             for dependency in dependencies.iter() {
-                if package.name == dependency.name {
+                if package.name.as_str() == dependency.name {
                     return true;
                 }
             }

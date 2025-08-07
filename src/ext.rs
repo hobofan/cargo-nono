@@ -1,4 +1,4 @@
-use cargo_metadata::{Dependency, DependencyKind, Metadata, Package};
+use cargo_metadata::{Dependency, DependencyKind, Metadata, Package, TargetKind};
 use std::collections::HashSet;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -318,27 +318,23 @@ impl PackageExt for Package {
     fn lib_target_sources(&self) -> Vec<String> {
         self.targets
             .iter()
-            .filter(|target| target.kind.contains(&"lib".to_string()))
-            .flat_map(|target| target.src_path.to_str())
-            .map(|target| target.into())
+            .filter(|target| target.kind.iter().any(|k| *k == TargetKind::Lib))
+            .map(|target| target.src_path.to_string())
             .collect()
     }
 
     fn bin_target_sources(&self) -> Vec<String> {
         self.targets
             .iter()
-            .filter(|target| target.kind.contains(&"bin".to_string()))
-            .flat_map(|target| target.src_path.to_str())
-            .map(|target| target.into())
+            .filter(|target| target.kind.iter().any(|k| *k == TargetKind::Bin))
+            .map(|target| target.src_path.to_string())
             .collect()
     }
 
     fn is_proc_macro(&self) -> bool {
         self.targets
             .iter()
-            .filter(|target| target.kind.contains(&"proc-macro".to_string()))
-            .next()
-            .is_some()
+            .any(|target| target.kind.iter().any(|k| *k == TargetKind::ProcMacro))
     }
 }
 
@@ -373,7 +369,7 @@ impl MetadataExt for Metadata {
 
         dependency_packages
             .into_iter()
-            .find(|package| package.name == dependency.name)
+            .find(|package| package.name.as_str() == dependency.name)
             .map(|n| n.id.repr)
     }
 }

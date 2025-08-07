@@ -3,7 +3,7 @@ mod check_source;
 mod ext;
 mod util;
 
-use clap::{App, Arg, SubCommand};
+use clap::{Arg, Command};
 use console::Emoji;
 use std::path::PathBuf;
 
@@ -117,18 +117,17 @@ fn check_and_print_package(
 }
 
 fn main() {
-    let mut app = App::new("cargo nono")
-        .arg(Arg::with_name("dummy").hidden(true).possible_value("nono"))
+    let mut app = Command::new("cargo nono")
+        .arg(Arg::new("dummy").hide(true).value_parser(["nono"]))
         .subcommand(
-            SubCommand::with_name("check")
-                .arg(Arg::with_name("no-default-features").long("no-default-features"))
+            Command::new("check")
                 .arg(
-                    Arg::with_name("features")
-                        .long("features")
-                        .multiple(true)
-                        .takes_value(true),
+                    Arg::new("no-default-features")
+                        .long("no-default-features")
+                        .action(clap::ArgAction::SetTrue),
                 )
-                .arg(Arg::with_name("package").long("package").takes_value(true)),
+                .arg(Arg::new("features").long("features").num_args(1..))
+                .arg(Arg::new("package").long("package").num_args(1)),
         );
 
     let matches = app.clone().get_matches();
@@ -137,19 +136,18 @@ fn main() {
         let metadata = metadata_run(None).unwrap();
 
         let target_workspace_member =
-            main_ws_member_from_args(&metadata, matches.value_of("package"));
+            main_ws_member_from_args(&metadata, matches.get_one("package").map(String::as_str));
 
         let target_package = metadata
             .find_package(&target_workspace_member.repr)
             .unwrap();
         let features = features_from_args(
             target_package.id.repr.clone(),
-            matches.is_present("no-default-features"),
+            matches.get_flag("no-default-features"),
             matches
-                .values_of("features")
-                .map(|n| n.into_iter().map(|m| m.to_owned()).collect())
-                .unwrap_or(Vec::new())
-                .to_owned(),
+                .get_many::<String>("features")
+                .map(|v| v.cloned().collect())
+                .unwrap_or_default(),
         );
 
         let active_features = target_package.active_features_for_features(&features);

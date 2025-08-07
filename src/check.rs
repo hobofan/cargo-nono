@@ -22,26 +22,39 @@ pub struct ConditionalAttribute {
 impl ConditionalAttribute {
     pub fn from_attribute(attr: &syn::Attribute) -> Option<Self> {
         let cfg_attr_path: syn::Path = syn::parse_quote!(cfg_attr);
-        if attr.path == cfg_attr_path {
-            if let Some(ref first_group_ts) = attr.clone().tokens.into_iter().next() {
-                // Group of the surrounding parenthesis
-                if let TokenTree::Group(group) = first_group_ts {
-                    let mut inner_group_stream = group.stream().into_iter();
-                    let condition_part_1 = inner_group_stream.next();
-                    let condition_part_2 = inner_group_stream.next();
-                    inner_group_stream.next();
-                    let gated_attr = inner_group_stream.next();
-
-                    if let Some(TokenTree::Ident(ref gated_attr_ident)) = gated_attr {
-                        let mut condition = proc_macro2::TokenStream::new();
-                        condition.extend(condition_part_1);
-                        condition.extend(condition_part_2);
-
-                        return Some(ConditionalAttribute {
-                            condition,
-                            attribute: gated_attr_ident.clone(),
-                        });
+        if attr.path() == &cfg_attr_path {
+            if let syn::Meta::List(ref meta_list) = &attr.meta {
+                let tokens = &meta_list.tokens;
+                // Parse the tokens directly since they're already in the format we need
+                let mut token_iter = tokens.clone().into_iter();
+                
+                // Collect condition tokens until we hit a comma
+                let mut condition_tokens = Vec::new();
+                let mut gated_attr_ident = None;
+                
+                while let Some(token) = token_iter.next() {
+                    match &token {
+                        TokenTree::Punct(punct) if punct.as_char() == ',' => {
+                            // Found the separator, next should be the gated attribute
+                            if let Some(TokenTree::Ident(ident)) = token_iter.next() {
+                                gated_attr_ident = Some(ident.clone());
+                                break;
+                            }
+                        }
+                        _ => {
+                            condition_tokens.push(token);
+                        }
                     }
+                }
+
+                if let Some(gated_attr_ident) = gated_attr_ident {
+                    let mut condition = proc_macro2::TokenStream::new();
+                    condition.extend(condition_tokens);
+
+                    return Some(ConditionalAttribute {
+                        condition,
+                        attribute: gated_attr_ident,
+                    });
                 }
             }
         }
