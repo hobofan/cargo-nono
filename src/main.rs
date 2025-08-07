@@ -74,7 +74,7 @@ fn check_and_print_package(
     }
 
     let check = CheckResult {
-        package_name: package.name.clone(),
+        package_name: package.name.to_string(),
         support,
         active_features: active_features,
     };
