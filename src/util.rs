@@ -1,7 +1,7 @@
+use cargo_metadata::{Dependency, Metadata, Package, PackageId};
 use std::env;
 use std::process::Command;
 use std::str::from_utf8;
-use cargo_metadata::{Dependency, Metadata, Package, PackageId};
 
 use crate::ext::{Feature, FeatureCause};
 
@@ -50,8 +50,7 @@ pub fn main_ws_member_from_args<'a>(
     metadata: &'a Metadata,
     package_arg: Option<&str>,
 ) -> &'a PackageId {
-    
-    let target_workspace_member = if metadata.workspace_members.len() == 1 {
+    if metadata.workspace_members.len() == 1 {
         metadata.workspace_members.first().unwrap()
     } else {
         let workspace_members = &metadata.workspace_members[..];
@@ -60,10 +59,7 @@ pub fn main_ws_member_from_args<'a>(
             .iter()
             .filter(|p| workspace_members.contains(&p.id))
             .collect();
-        let package_names: Vec<_> = workspace_packages
-            .iter()
-            .map(|n| n.name.clone())
-            .collect();
+        let package_names: Vec<_> = workspace_packages.iter().map(|n| n.name.clone()).collect();
 
         match package_arg {
             Some(package_name) => {
@@ -80,26 +76,23 @@ pub fn main_ws_member_from_args<'a>(
             }
             None => {
                 let current_dir = env::current_dir().unwrap();
-                let member = workspace_packages
-                    .iter()
-                    .find(|p| {
-                        if let Some(package_dir) = p.manifest_path.parent() {
-                            package_dir == current_dir.as_path()
-                        } else {
-                            false
-                        }
-                    });
-                    if member.is_none() {
-                        println!(
-                            "⚠️  Multiple packages present in workspace. Please provide one of {package_names:?} via --package flag."
-                        );
-                        std::process::exit(1);
+                let member = workspace_packages.iter().find(|p| {
+                    if let Some(package_dir) = p.manifest_path.parent() {
+                        package_dir == current_dir.as_path()
+                    } else {
+                        false
                     }
+                });
+                if member.is_none() {
+                    println!(
+                        "⚠️  Multiple packages present in workspace. Please provide one of {package_names:?} via --package flag."
+                    );
+                    std::process::exit(1);
+                }
                 &member.unwrap().id
             }
         }
-    };
-    target_workspace_member
+    }
 }
 
 pub fn dependencies_to_packages(
@@ -119,7 +112,8 @@ pub fn dependencies_to_packages(
     let dependency_packages: Vec<Package> = metadata
         .packages
         .iter()
-        .filter(|n| resolve_node.dependencies.contains(&n.id)).cloned()
+        .filter(|n| resolve_node.dependencies.contains(&n.id))
+        .cloned()
         .collect();
 
     // limit packages to only the activated dependencies

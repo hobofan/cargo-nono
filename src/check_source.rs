@@ -3,17 +3,14 @@ use std::fs::File;
 use std::io::Read;
 use std::path::PathBuf;
 
-use quote::ToTokens;
 #[cfg(feature = "proc_macro_spans")]
 use std::io::BufRead;
 use std::str::FromStr;
 use syn::Expr;
-use syn::Ident;
 use syn::Lit;
 use syn::Meta;
 use syn::MetaNameValue;
 use syn::Token;
-use syn::parenthesized;
 use syn::parse::Parse;
 use syn::parse::ParseStream;
 use syn::punctuated::Punctuated;
