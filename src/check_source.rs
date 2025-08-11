@@ -3,8 +3,20 @@ use std::fs::File;
 use std::io::Read;
 use std::path::PathBuf;
 
+use quote::ToTokens;
 #[cfg(feature = "proc_macro_spans")]
 use std::io::BufRead;
+use std::str::FromStr;
+use syn::Expr;
+use syn::Ident;
+use syn::Lit;
+use syn::Meta;
+use syn::MetaNameValue;
+use syn::Token;
+use syn::parenthesized;
+use syn::parse::Parse;
+use syn::parse::ParseStream;
+use syn::punctuated::Punctuated;
 #[cfg(feature = "proc_macro_spans")]
 use syn::spanned::Spanned;
 
@@ -86,7 +98,7 @@ impl fmt::Display for UseStdStmt {
             src = self
                 .src_path
                 .strip_prefix(std::env::current_dir().unwrap())
-                .unwrap()
+                .unwrap_or(&self.src_path)
                 .display(),
             line = self.item_tree.span().start().line,
             column = self.item_tree.span().start().column
@@ -167,6 +179,105 @@ pub fn get_crate_support_from_source(main_src_path: &PathBuf) -> CrateSupport {
     }
 }
 
+enum Condition {
+    Any,
+    All,
+    Not,
+}
+
+impl FromStr for Condition {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let out = match s {
+            "any" => Self::Any,
+            "all" => Self::All,
+            "not" => Self::Not,
+            other => {
+                return Err(format!("invalid cfg condition: {other}"));
+            }
+        };
+        Ok(out)
+    }
+}
+
+enum Feature {
+    Value(String),
+    Set {
+        condition: Condition,
+        values: Vec<Feature>,
+    },
+}
+
+impl Feature {
+    fn activated_by(&self, feature: &str) -> bool {
+        match self {
+            Feature::Value(value) => feature == value,
+            Feature::Set {
+                condition: Condition::Not,
+                ..
+            } => false,
+            Feature::Set { values, .. } => values.iter().any(|v| {
+                if let Self::Value(value) = v {
+                    return value == feature;
+                }
+                false
+            }),
+        }
+    }
+}
+
+impl Parse for Feature {
+    fn parse(input: ParseStream) -> syn::Result<Self> {
+        let meta: Meta = input.parse()?;
+        let meta_list = match meta {
+            Meta::Path(path) => Err(input.error(format!("unexpected path: {path:?}"))),
+            Meta::List(list) => Ok(list),
+            Meta::NameValue(MetaNameValue {
+                path,
+                value,
+                eq_token: _,
+            }) if path.is_ident("feature") => {
+                if let Expr::Lit(expr) = value
+                    && let Lit::Str(feat) = expr.lit
+                {
+                    return Ok(Self::Value(feat.value()));
+                }
+                Err(input.error("invalid MetaNameValue"))
+            }
+            _ => Err(input.error("invalid MetaNameValue")),
+        }?;
+        let condition: Condition = meta_list
+            .path
+            .require_ident()?
+            .to_string()
+            .parse()
+            .map_err(|e| input.error(e))?;
+        let values: Vec<Feature> = meta_list
+            .parse_args_with(Punctuated::<Feature, Token![,]>::parse_terminated)?
+            .into_iter()
+            .collect();
+        Ok(Self::Set { condition, values })
+    }
+}
+
+fn attr_has_std(attr: &syn::Attribute) -> bool {
+    if !attr.path().is_ident("cfg") {
+        return false;
+    }
+    let feature: Feature = attr.parse_args().unwrap();
+    feature.activated_by("std")
+}
+
+fn use_has_std(use_statement: &syn::ItemUse) -> bool {
+    for attr in &use_statement.attrs {
+        if attr_has_std(attr) {
+            return true;
+        }
+    }
+    false
+}
+
 fn check_source(source_path: &PathBuf, is_main_file: bool) -> CrateSupport {
     let mut file = File::open(source_path).expect("Unable to open file");
 
@@ -202,12 +313,16 @@ fn check_source(source_path: &PathBuf, is_main_file: bool) -> CrateSupport {
 
     let std_ident: syn::Ident = syn::parse_quote!(std);
     for use_statement in &use_statements {
+        if use_has_std(use_statement) {
+            continue;
+        }
         match use_statement.tree {
             syn::UseTree::Path(ref first_path) => {
                 let first_ident = &first_path.ident;
                 if first_ident == &std_ident {
                     let stmt = UseStdStmt {
                         src_path: source_path.clone(),
+                        #[cfg(feature = "proc_macro_spans")]
                         item_tree: use_statement.tree.clone(),
                     };
                     offenses.push(SourceOffense::UseStdStatement(stmt));

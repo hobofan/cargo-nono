@@ -22,15 +22,15 @@ impl ConditionalAttribute {
     pub fn from_attribute(attr: &syn::Attribute) -> Option<Self> {
         let cfg_attr_path: syn::Path = syn::parse_quote!(cfg_attr);
         if attr.path() == &cfg_attr_path {
-            if let syn::Meta::List(ref meta_list) = &attr.meta {
+            if let syn::Meta::List(meta_list) = &attr.meta {
                 let tokens = &meta_list.tokens;
                 // Parse the tokens directly since they're already in the format we need
                 let mut token_iter = tokens.clone().into_iter();
-                
+
                 // Collect condition tokens until we hit a comma
                 let mut condition_tokens = Vec::new();
                 let mut gated_attr_ident = None;
-                
+
                 while let Some(token) = token_iter.next() {
                     match &token {
                         TokenTree::Punct(punct) if punct.as_char() == ',' => {
