@@ -262,8 +262,10 @@ fn attr_has_std(attr: &syn::Attribute) -> bool {
     if !attr.path().is_ident("cfg") {
         return false;
     }
-    let feature: Feature = attr.parse_args().unwrap();
-    feature.activated_by("std")
+    match attr.parse_args::<Feature>() {
+        Ok(feature) => feature.activated_by("std"),
+        Err(_) => false,
+    }
 }
 
 fn use_has_std(use_statement: &syn::ItemUse) -> bool {
@@ -403,5 +405,102 @@ fn find_use_std_statement_replacement(path_parts: &[String]) -> Option<Vec<Strin
             Some(replacement_path)
         }
         false => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_use_has_std_with_cfg_feature_std() {
+        let code = r#"
+            #[cfg(feature = "std")]
+            use std::collections::HashMap;
+        "#;
+        let syntax = syn::parse_file(code).unwrap();
+        let use_item = syntax.items.iter().find_map(|item| {
+            if let syn::Item::Use(use_item) = item {
+                Some(use_item)
+            } else {
+                None
+            }
+        }).unwrap();
+        
+        assert!(use_has_std(use_item), "use_has_std should return true for #[cfg(feature = \"std\")] use statement");
+    }
+
+    #[test]
+    fn test_use_has_std_without_cfg() {
+        let code = r#"
+            use std::ops::Add;
+        "#;
+        let syntax = syn::parse_file(code).unwrap();
+        let use_item = syntax.items.iter().find_map(|item| {
+            if let syn::Item::Use(use_item) = item {
+                Some(use_item)
+            } else {
+                None
+            }
+        }).unwrap();
+        
+        assert!(!use_has_std(use_item), "use_has_std should return false for use statement without cfg attribute");
+    }
+
+    #[test]
+    fn test_use_has_std_with_different_cfg() {
+        let code = r#"
+            #[cfg(feature = "alloc")]
+            use std::vec::Vec;
+        "#;
+        let syntax = syn::parse_file(code).unwrap();
+        let use_item = syntax.items.iter().find_map(|item| {
+            if let syn::Item::Use(use_item) = item {
+                Some(use_item)
+            } else {
+                None
+            }
+        }).unwrap();
+        
+        assert!(!use_has_std(use_item), "use_has_std should return false for #[cfg(feature = \"alloc\")] use statement");
+    }
+
+    #[test]
+    fn test_parse_actual_test_case() {
+        let code = r#"
+#![no_std]
+
+// This use statement should be ignored by use_has_std because it has cfg(feature = "std")
+#[cfg(feature = "std")]
+use std::collections::HashMap;
+
+// This use statement should be flagged because it doesn't have the cfg attribute
+use std::ops::Add;
+
+fn main() {
+    #[cfg(feature = "std")]
+    {
+        let _map: HashMap<i32, i32> = HashMap::new();
+    }
+}
+        "#;
+        let syntax = syn::parse_file(code).unwrap();
+        let use_items: Vec<_> = syntax.items.iter().filter_map(|item| {
+            if let syn::Item::Use(use_item) = item {
+                Some(use_item)
+            } else {
+                None
+            }
+        }).collect();
+        
+        assert_eq!(use_items.len(), 2, "Should have exactly 2 use statements");
+        
+        // First use statement should have cfg(feature = "std") and use_has_std should return true
+        let first_use = use_items[0];
+        assert!(use_has_std(first_use), "First use statement should have std cfg");
+        
+        // Second use statement should not have cfg and use_has_std should return false
+        let second_use = use_items[1];
+        assert!(!use_has_std(second_use), "Second use statement should not have std cfg");
     }
 }
