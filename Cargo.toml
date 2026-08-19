@@ -7,21 +7,21 @@ keywords = ["cargo", "no_std", "nono", "subcommand"]
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/hobofan/cargo-nono"
 documentation = "https://github.com/hobofan/cargo-nono"
-edition = "2018"
+edition = "2024"
 
 [dependencies]
-cargo_metadata = "0.8.2"
-serde = "1.0.99"
-serde_json = "1.0.40"
-console = "0.7.7"
-clap = "2.33.0"
-glob = "0.3.0"
-syn = { version = "1.0.2", default-features = false, features = ["full", "extra-traits", "parsing"] }
-quote = { version = "1.0.1", default-features = false }
-proc-macro2 = { version = "1.0.1", default-features = false }
+cargo_metadata = "0.21.0"
+serde = "1.0.219"
+serde_json = "1.0.142"
+console = "0.16.0"
+clap = "4.5.43"
+glob = "0.3.2"
+syn = { version = "2.0.104", default-features = false, features = ["full", "extra-traits", "parsing", "printing", "clone-impls"] }
+quote = { version = "1.0.40", default-features = false }
+proc-macro2 = { version = "1.0.95", default-features = false, features = ["span-locations"] }
 
 [dev-dependencies]
-assert_cmd = "0.11.1"
+assert_cmd = "2.0.17"
 
 [features]
 default = []

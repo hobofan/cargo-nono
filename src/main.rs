@@ -3,7 +3,7 @@ mod check_source;
 mod ext;
 mod util;
 
-use clap::{App, Arg, SubCommand};
+use clap::{Arg, Command};
 use console::Emoji;
 use std::path::PathBuf;
 
@@ -34,9 +34,9 @@ fn check_and_print_package(
         .collect();
     let active_features = package.active_features_for_features(&package_features);
     let active_dependencies = package.active_dependencies(&active_features);
-    let _active_packages = dependencies_to_packages(&package, &metadata_full, &active_dependencies);
+    let _active_packages = dependencies_to_packages(package, metadata_full, &active_dependencies);
     let _resolved_dependency_features =
-        package.all_dependency_features(&metadata_full, &active_features);
+        package.all_dependency_features(metadata_full, &active_features);
 
     let mut support = CrateSupport::NoOffenseDetected;
     if package.is_proc_macro() {
@@ -74,9 +74,9 @@ fn check_and_print_package(
     }
 
     let check = CheckResult {
-        package_name: package.name.clone(),
+        package_name: package.name.to_string(),
         support,
-        active_features: active_features,
+        active_features,
     };
 
     // set flag that at least one crate check failed
@@ -93,11 +93,10 @@ fn check_and_print_package(
     }
     if let CrateSupport::OnlyWithoutFeature(feature) = &check.support {
         println!(
-            "  - Crate supports no_std if \"{}\" feature is deactivated.",
-            feature
+            "  - Crate supports no_std if \"{feature}\" feature is deactivated."
         );
-        let feat = check.find_active_feature_by_name(&feature).unwrap();
-        feat.print(&metadata, 2);
+        let feat = check.find_active_feature_by_name(feature).unwrap();
+        feat.print(metadata, 2);
     }
     if let CrateSupport::SourceOffenses(ref offenses) = check.support {
         for offense in offenses {
@@ -107,7 +106,7 @@ fn check_and_print_package(
                 }
                 SourceOffense::UseStdStatement(stmt) => {
                     println!("  - Source code contains an explicit `use std::` statement.");
-                    println!("{}", stmt);
+                    println!("{stmt}");
                 }
             }
         }
@@ -117,18 +116,17 @@ fn check_and_print_package(
 }
 
 fn main() {
-    let mut app = App::new("cargo nono")
-        .arg(Arg::with_name("dummy").hidden(true).possible_value("nono"))
+    let mut app = Command::new("cargo nono")
+        .arg(Arg::new("dummy").hide(true).value_parser(["nono"]))
         .subcommand(
-            SubCommand::with_name("check")
-                .arg(Arg::with_name("no-default-features").long("no-default-features"))
+            Command::new("check")
                 .arg(
-                    Arg::with_name("features")
-                        .long("features")
-                        .multiple(true)
-                        .takes_value(true),
+                    Arg::new("no-default-features")
+                        .long("no-default-features")
+                        .action(clap::ArgAction::SetTrue),
                 )
-                .arg(Arg::with_name("package").long("package").takes_value(true)),
+                .arg(Arg::new("features").long("features").num_args(1..))
+                .arg(Arg::new("package").long("package").num_args(1)),
         );
 
     let matches = app.clone().get_matches();
@@ -137,25 +135,24 @@ fn main() {
         let metadata = metadata_run(None).unwrap();
 
         let target_workspace_member =
-            main_ws_member_from_args(&metadata, matches.value_of("package"));
+            main_ws_member_from_args(&metadata, matches.get_one("package").map(String::as_str));
 
         let target_package = metadata
             .find_package(&target_workspace_member.repr)
             .unwrap();
         let features = features_from_args(
             target_package.id.repr.clone(),
-            matches.is_present("no-default-features"),
+            matches.get_flag("no-default-features"),
             matches
-                .values_of("features")
-                .map(|n| n.into_iter().map(|m| m.to_owned()).collect())
-                .unwrap_or(Vec::new())
-                .to_owned(),
+                .get_many::<String>("features")
+                .map(|v| v.cloned().collect())
+                .unwrap_or_default(),
         );
 
         let active_features = target_package.active_features_for_features(&features);
         let active_dependencies = target_package.active_dependencies(&active_features);
         let active_packages =
-            dependencies_to_packages(&target_package, &metadata_full, &active_dependencies);
+            dependencies_to_packages(target_package, &metadata_full, &active_dependencies);
 
         let mut package_did_fail = false;
         let resolved_dependency_features =
@@ -193,5 +190,5 @@ fn main() {
         }
     }
     app.print_help().unwrap();
-    println!(""); // print newline since print_help doesn't do that
+    println!(); // print newline since print_help doesn't do that
 }

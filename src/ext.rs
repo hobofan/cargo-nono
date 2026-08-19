@@ -1,4 +1,4 @@
-use cargo_metadata::{Dependency, DependencyKind, Metadata, Package};
+use cargo_metadata::{Dependency, DependencyKind, Metadata, Package, TargetKind};
 use std::collections::HashSet;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -75,7 +75,7 @@ impl FeatureCause {
             FeatureCause::Feature(feat) => feat.print(metadata, offset),
             FeatureCause::CliFlag(flag) => {
                 print_offset();
-                println!("- Caused by providing CLI --features flag \"{}\"", flag)
+                println!("- Caused by providing CLI --features flag \"{flag}\"")
             }
             FeatureCause::Default(package_id) => {
                 print_offset();
@@ -172,10 +172,7 @@ impl PackageExt for Package {
             }
         }
         dependencies.dedup_by(|a, b| a.name == b.name);
-        dependencies = dependencies
-            .into_iter()
-            .filter(|dep| dep.kind == DependencyKind::Normal)
-            .collect();
+        dependencies.retain(|dep| dep.kind == DependencyKind::Normal);
 
         dependencies
     }
@@ -191,7 +188,7 @@ impl PackageExt for Package {
                         return true;
                     }
                 }
-                return false;
+                false
             })
             .map(|n| n.to_owned())
             .collect()
@@ -222,7 +219,7 @@ impl PackageExt for Package {
                             .collect()
                     })
                     .unwrap_or_default();
-                unresolved_features.remove(&unresolved);
+                unresolved_features.remove(unresolved);
                 resolved_features.insert(unresolved.to_owned());
                 for activated in activated_features {
                     if !resolved_features.contains(&activated) {
@@ -248,16 +245,12 @@ impl PackageExt for Package {
         let dependency_name = dependency_feature_parts[0];
         let dependency_feature_name = dependency_feature_parts[1];
         let dependency = self.dependencies.iter().find(|n| n.name == dependency_name);
-        if dependency.is_none() {
-            return None;
-        }
+        dependency?;
 
         let dep_package_id = metadata.dependency_package_id(self, dependency.unwrap());
         // package_id of dependency might not be findable if we try to activate the feature of a
         // optional dependency
-        if dep_package_id.is_none() {
-            return None;
-        }
+        dep_package_id.as_ref()?;
 
         let mut new_feature =
             Feature::new(dep_package_id.unwrap(), dependency_feature_name.to_owned());
@@ -318,27 +311,23 @@ impl PackageExt for Package {
     fn lib_target_sources(&self) -> Vec<String> {
         self.targets
             .iter()
-            .filter(|target| target.kind.contains(&"lib".to_string()))
-            .flat_map(|target| target.src_path.to_str())
-            .map(|target| target.into())
+            .filter(|target| target.kind.contains(&TargetKind::Lib))
+            .map(|target| target.src_path.to_string())
             .collect()
     }
 
     fn bin_target_sources(&self) -> Vec<String> {
         self.targets
             .iter()
-            .filter(|target| target.kind.contains(&"bin".to_string()))
-            .flat_map(|target| target.src_path.to_str())
-            .map(|target| target.into())
+            .filter(|target| target.kind.contains(&TargetKind::Bin))
+            .map(|target| target.src_path.to_string())
             .collect()
     }
 
     fn is_proc_macro(&self) -> bool {
         self.targets
             .iter()
-            .filter(|target| target.kind.contains(&"proc-macro".to_string()))
-            .next()
-            .is_some()
+            .any(|target| target.kind.contains(&TargetKind::ProcMacro))
     }
 }
 
@@ -367,13 +356,12 @@ impl MetadataExt for Metadata {
         let dependency_packages: Vec<Package> = self
             .packages
             .iter()
-            .filter(|n| resolve_node.dependencies.contains(&n.id))
-            .map(|n| n.clone())
+            .filter(|n| resolve_node.dependencies.contains(&n.id)).cloned()
             .collect();
 
         dependency_packages
             .into_iter()
-            .find(|package| package.name == dependency.name)
+            .find(|package| package.name.as_str() == dependency.name)
             .map(|n| n.id.repr)
     }
 }
